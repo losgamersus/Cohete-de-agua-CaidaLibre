@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Simulador - Cohete de Agua en Caída Libre</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#94a3b8; --glass: rgba(255,255,255,0.04);
+      --radius:14px;
+    }
+    *{box-sizing:border-box;font-family:Inter, system-ui, Arial, sans-serif}
+    body{margin:0;background:linear-gradient(180deg,#071021 0%, #071827 60%);color:#e6eef6;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:28px}
+    .app{width:1100px;max-width:100%;display:grid;grid-template-columns:560px 1fr;gap:20px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:var(--radius);padding:18px;box-shadow:0 6px 30px rgba(2,6,23,0.6);}
+
+    header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+    header h1{font-size:18px;margin:0}
+    .controls{display:flex;flex-direction:column;gap:10px}
+    .row{display:flex;gap:8px}
+    label{font-size:13px;color:var(--muted)}
+    input[type=range]{width:100%}
+    input[type=number], select{background:var(--glass);border:1px solid rgba(255,255,255,0.03);padding:6px;border-radius:8px;color:inherit}
+    .small{font-size:13px}
+    .canvas-wrap{background:linear-gradient(180deg,#071427,#0b1726);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+    canvas{background:linear-gradient(180deg,#071427,#072033);border-radius:8px;width:100%;height:420px}
+    .buttons{display:flex;gap:8px}
+    button{background:var(--accent);border:none;padding:8px 12px;border-radius:10px;color:#042027;font-weight:700;cursor:pointer}
+    button.secondary{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,0.04)}
+    .stats{display:flex;gap:12px;flex-wrap:wrap}
+    .stat{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px;min-width:110px}
+    .graph{height:140px;background:linear-gradient(180deg,#05121a,#061826);border-radius:8px;padding:8px}
+    footer{font-size:12px;color:var(--muted);margin-top:8px}
+    .param{display:flex;align-items:center;gap:8px}
+    .param > *{flex:1}
+    .topline{display:flex;justify-content:space-between;align-items:center}
+    @media(max-width:1000px){.app{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <header>
+        <div style="width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#7c3aed);display:flex;align-items:center;justify-content:center;font-weight:800;color:#042027">W</div>
+        <div>
+          <h1>Simulación: Cohete de agua en caída libre</h1>
+          <div class="small" style="color:var(--muted)">Modelo: gravedad + resistencia del aire (arrastre cuadrático). Integración por Euler.</div>
+        </div>
+      </header>
+
+      <div class="controls">
+        <div class="param">
+          <label>Altura inicial (m)</label>
+          <input id="h0" type="number" min="0" step="0.1" value="50">
+        </div>
+        <div class="param">
+          <label>Velocidad inicial vertical (m/s) (positiva hacia arriba)</label>
+          <input id="v0" type="number" step="0.1" value="0">
+        </div>
+        <div class="param">
+          <label>Masa total del cohete (kg)</label>
+          <input id="mass" type="number" step="0.01" value="0.5">
+        </div>
+        <div class="param">
+          <label>Área de sección (m²)</label>
+          <input id="area" type="number" step="0.0001" value="0.008">
+        </div>
+        <div class="row">
+          <div style="flex:1">
+            <label>Coef. de arrastre Cd</label>
+            <input id="cd" type="number" step="0.01" value="0.6">
+          </div>
+          <div style="flex:1">
+            <label>Densidad del aire (kg/m³)</label>
+            <input id="rho" type="number" step="0.01" value="1.225">
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1">
+            <label>Pasos por segundo (Hz)</label>
+            <input id="hz" type="number" min="10" max="2000" value="120">
+          </div>
+          <div style="flex:1">
+            <label>Gravedad (m/s²)</label>
+            <input id="g" type="number" step="0.01" value="9.81">
+          </div>
+        </div>
+
+        <div class="buttons">
+          <button id="start">Iniciar</button>
+          <button id="pause" class="secondary">Pausar</button>
+          <button id="reset" class="secondary">Reiniciar</button>
+          <button id="step" class="secondary">Paso</button>
+        </div>
+
+        <div class="topline">
+          <div class="stats">
+            <div class="stat"><div style="color:var(--muted);font-size:12px">Tiempo (s)</div><div id="tshow">0.00</div></div>
+            <div class="stat"><div style="color:var(--muted);font-size:12px">Altura (m)</div><div id="hshow">0.00</div></div>
+            <div class="stat"><div style="color:var(--muted);font-size:12px">Velocidad (m/s)</div><div id="vshow">0.00</div></div>
+            <div class="stat"><div style="color:var(--muted);font-size:12px">Aceleración (m/s²)</div><div id="ashow">0.00</div></div>
+          </div>
+        </div>
+
+        <footer>Consejo: prueba variando masa, área y Cd. Observa cómo cambia la caída por la resistencia del aire.</footer>
+      </div>
+    </div>
+
+    <div class="card canvas-wrap">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div style="font-weight:700">Visualización</div>
+        <div style="font-size:13px;color:var(--muted)">Espacio y gráficos</div>
+      </div>
+
+      <canvas id="scene"></canvas>
+
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div style="flex:1">
+          <div style="font-size:13px;color:var(--muted);margin-bottom:6px">Altura vs Tiempo</div>
+          <canvas id="hgraph" class="graph"></canvas>
+        </div>
+        <div style="width:240px">
+          <div style="font-size:13px;color:var(--muted);margin-bottom:6px">Velocidad vs Tiempo</div>
+          <canvas id="vgraph" class="graph"></canvas>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+const el = id => document.getElementById(id);
+let params = {};
+let state = {};
+let running = false;
+let rafId = null;
+let lastFrame = null;
+
+function readParams(){
+  params.h0 = parseFloat(el('h0').value);
+  params.v0 = parseFloat(el('v0').value);
+  params.m = parseFloat(el('mass').value);
+  params.A = parseFloat(el('area').value);
+  params.Cd = parseFloat(el('cd').value);
+  params.rho = parseFloat(el('rho').value);
+  params.g = parseFloat(el('g').value);
+  params.hz = Math.max(10, Math.min(2000, parseFloat(el('hz').value)||120));
+  params.dt = 1/params.hz;
+}
+
+function resetState(){
+  readParams();
+  state.t = 0;
+  state.h = params.h0;
+  state.v = params.v0;
+  state.a = 0;
+  state.history = [{t:0,h:state.h,v:state.v}];
+  updateStats();
+  drawScene();
+  drawGraphs();
+}
+
+function dragForce(v){
+  const mag = 0.5 * params.rho * params.Cd * params.A * v * v;
+  return mag * (v>0 ? -1 : 1);
+}
+
+function stepSim(){
+  const v = state.v;
+  const Fd = dragForce(v);
+  const a = -params.g + (Fd/params.m);
+  state.v += a * params.dt;
+  state.h += state.v * params.dt;
+  state.t += params.dt;
+  state.a = a;
+  state.history.push({t: state.t, h: state.h, v: state.v});
+  if(state.h <= 0){
+    state.h = 0;
+    running = false;
+  }
+  updateStats();
+}
+
+function updateStats(){
+  el('tshow').innerText = state.t.toFixed(2);
+  el('hshow').innerText = state.h.toFixed(2);
+  el('vshow').innerText = Math.abs(state.v).toFixed(2);
+  el('ashow').innerText = Math.abs(state.a).toFixed(2);
+}
+
+const scene = el('scene');
+const hgraph = el('hgraph');
+const vgraph = el('vgraph');
+function fitCanvas(c){
+  const rect = c.getBoundingClientRect();
+  c.width = Math.floor(rect.width*devicePixelRatio);
+  c.height = Math.floor(rect.height*devicePixelRatio);
+}
+
+function drawScene(){
+  fitCanvas(scene);
+  const ctx = scene.getContext('2d');
+  const w = scene.width; const h = scene.height;
+  ctx.clearRect(0,0,w,h);
+  ctx.save();
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+
+  ctx.fillStyle = '#03111a';
+  ctx.fillRect(0,0,w/devicePixelRatio,h/devicePixelRatio);
+
+  const maxH = Math.max(params.h0, ...state.history.map(x=>x.h))+5;
+  const margin = 20;
+  const Hpx = (h/devicePixelRatio) - 2*margin;
+  const yOf = y => margin + (1 - Math.max(0,y)/maxH) * Hpx;
+
+  ctx.fillStyle = '#0b2a2f';
+  ctx.fillRect(0,(h/devicePixelRatio)-12,w/devicePixelRatio,12);
+
+  const ry = yOf(state.h);
+  const rx = (w/devicePixelRatio)/2;
+
+  ctx.beginPath();
+  for(let i=0;i<state.history.length;i+=Math.max(1,Math.floor(state.history.length/200))){
+    const hh = state.history[i].h;
+    const y = yOf(hh);
+    ctx.lineTo(rx, y);
+  }
+  ctx.strokeStyle = 'rgba(6,182,212,0.4)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(rx, ry);
+  ctx.rotate(0);
+  ctx.fillStyle = '#e6eef6';
+  ctx.beginPath();
+  ctx.ellipse(0,0,12,18,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#7c3aed';
+  ctx.beginPath();
+  ctx.moveTo(0,-18); ctx.lineTo(8,-6); ctx.lineTo(-8,-6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#06b6d4';
+  ctx.fillRect(-14,6,8,4); ctx.fillRect(6,6,8,4);
+  ctx.restore();
+
+  ctx.fillStyle = 'rgba(230,238,246,0.9)';
+  ctx.font = '12px system-ui';
+  ctx.fillText(`h = ${state.h.toFixed(2)} m`, 10, 18);
+  ctx.fillText(`v = ${Math.abs(state.v).toFixed(2)} m/s`, 10, 34);
+  ctx.restore();
+}
+
+function drawGraphs(){
+  drawSimpleGraph(hgraph, state.history.map(p=>[p.t,p.h]), 'm');
+  drawSimpleGraph(vgraph, state.history.map(p=>[p.t,Math.abs(p.v)]), 'm/s');
+}
+
+function drawSimpleGraph(canvas, data, ylabel){
+  fitCanvas(canvas);
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.save(); ctx.scale(devicePixelRatio, devicePixelRatio);
+  const w = W/devicePixelRatio, h = H/devicePixelRatio;
+  ctx.fillStyle='#02131a'; ctx.fillRect(0,0,w,h);
+  if(data.length<2){ctx.restore();return}
+  const tmin = data[0][0]; const tmax = data[data.length-1][0];
+  const ys = data.map(d=>d[1]);
+  const ymin = Math.min(...ys); const ymax = Math.max(...ys);
+  const margin=8; const innerW=w-2*margin; const innerH=h-2*margin;
+  const xOf = t => margin + (t-tmin)/(tmax-tmin||1)*innerW;
+  const yOf = y => margin + innerH - (y - ymin)/(ymax-ymin||1)*innerH;
+  ctx.strokeStyle='rgba(255,255,255,0.06)'; ctx.lineWidth=1; ctx.beginPath(); ctx.rect(margin,margin,innerW,innerH); ctx.stroke();
+  ctx.beginPath();
+  for(let i=0;i<data.length;i++){
+    const x = xOf(data[i][0]); const y = yOf(data[i][1]);
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  }
+  ctx.strokeStyle='rgba(6,182,212,0.9)'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='rgba(230,238,246,0.9)'; ctx.font='11px system-ui';
+  ctx.fillText(`${ylabel}`, 10, 12);
+  ctx.restore();
+}
+
+function animate(timestamp){
+  if(!lastFrame) lastFrame = timestamp;
+  const elapsed = timestamp - lastFrame;
+  lastFrame = timestamp;
+  if(running){
+    const steps = Math.max(1, Math.floor((elapsed/1000) * params.hz));
+    for(let i=0;i<steps;i++){
+      if(!running) break;
+      stepSim();
+    }
+  }
+  drawScene();
+  drawGraphs();
+  rafId = requestAnimationFrame(animate);
+}
+
+el('start').addEventListener('click', ()=>{
+  if(!running){ readParams(); running=true; lastFrame=null; rafId = requestAnimationFrame(animate); }
+});
+el('pause').addEventListener('click', ()=>{ running=false; });
+el('reset').addEventListener('click', ()=>{ running=false; resetState(); });
+el('step').addEventListener('click', ()=>{ readParams(); stepSim(); drawScene(); drawGraphs(); });
+window.addEventListener('resize', ()=>{ drawScene(); drawGraphs(); });
+
+resetState();
+</script>
+</body>
+</html>
